@@ -38,6 +38,22 @@
   #matDiff{margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,45,56,.25);font-size:14px}
   #matDiff b{font-size:16px}
 
+  #movePanel{position:fixed;top:12px;right:12px;background:rgba(244,242,234,.95);
+    border:1px solid var(--ink);border-radius:8px;padding:10px 14px;width:200px;
+    font-size:14px;z-index:5;color:var(--ink);display:flex;flex-direction:column;max-height:72vh}
+  #movePanel h2{font-size:13px;font-weight:normal;letter-spacing:.08em;margin:0 0 6px;
+    text-transform:uppercase;opacity:.7;cursor:pointer;display:flex;justify-content:space-between;
+    align-items:center;user-select:none}
+  #movePanel h2 .toggle{font-size:15px;transition:transform .2s}
+  #movePanel.collapsed h2 .toggle{transform:rotate(-90deg)}
+  #movePanel.collapsed #moveList{display:none}
+  #movePanel.collapsed{max-height:none}
+  #moveList{overflow-y:auto;line-height:1.6;flex:1;min-height:24px}
+  .mvRow{display:grid;grid-template-columns:26px 1fr 1fr;gap:4px;align-items:baseline}
+  .mvRow .num{opacity:.55;font-size:12px}
+  .mvRow span{white-space:nowrap}
+  #moveList:empty::after{content:'\2013';opacity:.5}
+
   .overlay{position:fixed;inset:0;background:rgba(30,45,56,.6);display:flex;
     align-items:center;justify-content:center;z-index:10}
   .modal{background:#f4f2ea;border:2px solid var(--ink);border-radius:12px;
@@ -50,13 +66,29 @@
   .sideBtn .piece{font-size:34px;line-height:1}
   .sideBtn.active{background:var(--ink);color:#f4f2ea;border-color:var(--ink)}
 
-  .lvlBtn{display:flex;justify-content:space-between;align-items:baseline;width:100%;
-    margin:8px 0;padding:12px 18px;font-size:16px;text-align:left}
+  .lvlBtn{display:flex;flex-direction:column;align-items:stretch;width:100%;
+    margin:8px 0;padding:12px 18px;font-size:16px;text-align:left;gap:2px}
+  .lvlBtn .lvlTop{display:flex;justify-content:space-between;align-items:baseline}
+  .lvlBtn .lvlBlurb{font-size:13px;opacity:.7}
+  .lvlBtn.active{background:var(--ink);color:#f4f2ea;border-color:var(--ink)}
+  .lvlBtn.active .elo,.lvlBtn.active .lvlBlurb{opacity:.85}
+  #startBtn{width:100%;margin-top:14px;padding:13px;font-size:17px;letter-spacing:.04em;
+    background:var(--ink);color:#f4f2ea;border-color:var(--ink)}
+  #startBtn:hover{background:#31485a}
+  #startBtn:disabled{opacity:.45;cursor:not-allowed;background:var(--ink)}
+  #endNewBtn{width:100%;margin-top:6px;padding:12px;font-size:16px;
+    background:var(--ink);color:#f4f2ea;border-color:var(--ink)}
+  #endNewBtn:hover{background:#31485a}
+  #endBody{margin:0 0 18px;line-height:1.5}
   .lvlBtn .elo{font-size:13px;opacity:.7}
+  .optRow{display:flex;align-items:center;gap:8px;justify-content:center;
+    margin:0 0 16px;font-size:15px;cursor:pointer;user-select:none}
+  .optRow input{width:16px;height:16px;accent-color:var(--ink)}
   .promoBtn{font-size:38px;padding:6px 14px;margin:4px;line-height:1}
   .hidden{display:none}
   @media (max-width:900px){
-    #capturePanel{position:static;margin:6px auto 10px;order:0}
+    #capturePanel,#movePanel{position:static;margin:6px auto 10px;order:0;width:auto;
+      max-width:min(92vmin,640px);max-height:200px}
   }
 </style>
 </head>
@@ -64,21 +96,25 @@
 <h1>Circular chess</h1>
 <div id="status">Choose your side and difficulty</div>
 <div id="boardwrap">
-<svg id="board" viewBox="0 0 700 700" role="img" aria-label="Circular chess board"></svg>
+<svg id="board" viewBox="-14 -14 728 728" role="img" aria-label="Circular chess board"></svg>
 </div>
 <div id="controls">
   <button id="newBtn">New game</button>
   <button id="undoBtn">Undo</button>
 </div>
 <div id="note">Pieces move as in standard chess, wrapping around the ring. Pawns promote on the
-last square before a dotted line. No castling, no en passant. The dotted lines have no other
-effect. ELO ratings are rough estimates for a variant with no established rating pool.</div>
+last square before a dotted line. No castling, no en passant.</div>
 
 <div id="capturePanel">
   <h2>Captured</h2>
   <div class="capRow"><span class="who">You took</span><span class="glyphs" id="capByH">&ndash;</span></div>
   <div class="capRow"><span class="who">AI took</span><span class="glyphs" id="capByA">&ndash;</span></div>
   <div id="matDiff">Material: <b id="diffVal">even</b></div>
+</div>
+
+<div id="movePanel">
+  <h2 id="moveToggle">Moves <span class="toggle">&#9662;</span></h2>
+  <div id="moveList"></div>
 </div>
 
 <div class="overlay" id="startOverlay">
@@ -93,7 +129,9 @@ effect. ELO ratings are rough estimates for a variant with no established rating
         <span class="piece">&#9818;</span>Play Black
       </button>
     </div>
+    <label class="optRow"><input type="checkbox" id="allowUndoChk" checked> Allow move takebacks</label>
     <div id="lvlList"></div>
+    <button id="startBtn" disabled>Start game</button>
   </div>
 </div>
 
@@ -102,6 +140,14 @@ effect. ELO ratings are rough estimates for a variant with no established rating
     <h2>Promote your pawn</h2>
     <p>Choose a piece:</p>
     <div id="promoBtns"></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endOverlay">
+  <div class="modal">
+    <h2 id="endTitle"></h2>
+    <p id="endBody"></p>
+    <button id="endNewBtn">New game</button>
   </div>
 </div>
 
@@ -321,6 +367,7 @@ const LEVELS=[
 let board, turn, sel, selTargets, lastMove, history, gameOver, busy;
 let level=null, capByH, capByA, hideIdx=null, ghost=null, pendingPromo=null;
 let humanColor='w', aiColor='b', ROT=0;
+let halfmove=0, posKeys=[], moveLog=[], allowUndo=true;
 
 const svg=document.getElementById('board');
 const statusEl=document.getElementById('status');
@@ -362,7 +409,8 @@ function el(name,attrs){
   return e;
 }
 function pieceText(x,y,size,p,type){
-  const g=GLYPH.b[type||p.t];
+  const pt=type||p.t;
+  const g=(p.c==='w'?GLYPH.w[pt]:GLYPH.b[pt])+'\uFE0E';
   const t=el('text',{x:x,y:y,'text-anchor':'middle','dominant-baseline':'central',
     'font-size':size,'class':'pc',
     fill:p.c==='w'?'#f0ecdf':'#1a1a1a',
@@ -401,6 +449,28 @@ function render(){
     x2:CX+RO*Math.cos(dA),y2:CY+RO*Math.sin(dA)},dash)));
   svg.appendChild(el('line',Object.assign({x1:CX+RI*Math.cos(dB),y1:CY+RI*Math.sin(dB),
     x2:CX+RO*Math.cos(dB),y2:CY+RO*Math.sin(dB)},dash)));
+
+  for(let f=0;f<NF;f++){
+    const a=(-90+f*22.5+11.25+ROT)*Math.PI/180;
+    const rad=RIN+NR*RW+22;
+    const t=el('text',{x:CX+rad*Math.cos(a),y:CY+rad*Math.sin(a),
+      'text-anchor':'middle','dominant-baseline':'central','font-size':13,
+      fill:'#eef1f3',opacity:.75,'class':'pc'});
+    t.textContent=f+1;
+    svg.appendChild(t);
+  }
+  for(const mer of [-90,90]){
+    for(let r=0;r<NR;r++){
+      const a=(mer+ROT)*Math.PI/180;
+      const rad=RIN+r*RW+RW/2;
+      const t=el('text',{x:CX+rad*Math.cos(a),y:CY+rad*Math.sin(a),
+        'text-anchor':'middle','dominant-baseline':'central','font-size':11,
+        fill:'#1e2d38',stroke:'rgba(244,242,234,.95)','stroke-width':3,
+        'paint-order':'stroke',opacity:.85,'class':'pc'});
+      t.textContent=String.fromCharCode(97+r);
+      svg.appendChild(t);
+    }
+  }
 
   if(ghost){
     const f=ghost.idx%NF, r=(ghost.idx/NF)|0;
@@ -494,6 +564,76 @@ function gameState(color){
   return chk?'check':'ok';
 }
 
+function insufficientMaterial(b){
+  const minors=[];
+  for(let i=0;i<64;i++){
+    const p=b[i];
+    if(!p||p.t==='K')continue;
+    if(p.t==='P'||p.t==='R'||p.t==='Q')return false;
+    minors.push({t:p.t,sq:(i%NF+((i/NF)|0))%2});
+  }
+  if(minors.length<=1)return true;
+  if(minors.every(m=>m.t==='B')){
+    const c0=minors[0].sq;
+    return minors.every(m=>m.sq===c0);
+  }
+  return false;
+}
+
+function posKey(sideToMove){
+  let s=sideToMove;
+  for(let i=0;i<64;i++){
+    const p=board[i];
+    if(!p){s+='.';continue;}
+    s+=p.c+p.t;
+    if(p.t==='P') s+=(p.d>0?'+':'-')+(p.m?'1':'0');
+  }
+  return s;
+}
+
+function checkDraw(){
+  if(insufficientMaterial(board)) return 'insufficient material';
+  if(halfmove>=100) return 'fifty-move rule';
+  const last=posKeys[posKeys.length-1];
+  let n=0;
+  for(const k of posKeys) if(k===last) n++;
+  if(n>=3) return 'threefold repetition';
+  return null;
+}
+
+function sqName(i){
+  const f=i%NF, r=(i/NF)|0;
+  return String.fromCharCode(97+r)+(f+1);
+}
+function moveText(st,oppState){
+  const p=board[st.to];
+  let s=(st.pt==='P'?'':st.pt)+sqName(st.from)+(st.cap?'\u00d7':'\u2013')+sqName(st.to);
+  if(st.pt==='P'&&p.t!=='P') s+='='+p.t;
+  if(oppState==='mate') s+='#';
+  else if(oppState==='check') s+='+';
+  return s;
+}
+function logMove(color,text){
+  if(color==='w') moveLog.push({w:text,b:''});
+  else{
+    const last=moveLog[moveLog.length-1];
+    if(last&&last.b==='') last.b=text;
+    else moveLog.push({w:'\u2026',b:text});
+  }
+  renderMoves();
+}
+function renderMoves(){
+  const c=document.getElementById('moveList');
+  c.innerHTML='';
+  moveLog.forEach((m,ix)=>{
+    const row=document.createElement('div');
+    row.className='mvRow';
+    row.innerHTML='<span class="num">'+(ix+1)+'.</span><span>'+m.w+'</span><span>'+m.b+'</span>';
+    c.appendChild(row);
+  });
+  c.scrollTop=c.scrollHeight;
+}
+
 function recordCapture(st,byWho){
   if(st.cap){
     if(byWho==='human') capByH.push(st.cap.t);
@@ -501,19 +641,37 @@ function recordCapture(st,byWho){
   }
 }
 
+function showEndPopup(title,body){
+  document.getElementById('endTitle').textContent=title;
+  document.getElementById('endBody').innerHTML=body;
+  document.getElementById('endOverlay').classList.remove('hidden');
+}
+
+function commitMove(st,moverColor){
+  if(st.cap||st.pt==='P') halfmove=0; else halfmove++;
+  const next=moverColor==='w'?'b':'w';
+  posKeys.push(posKey(next));
+  const state=gameState(next);
+  logMove(moverColor,moveText(st,state));
+  const draw=(state==='ok'||state==='check')?checkDraw():null;
+  return {state,draw};
+}
+
 function playerMove(mv,promo){
-  history.push({b:JSON.stringify(board),ch:capByH.slice(),ca:capByA.slice(),lm:lastMove});
+  history.push({b:JSON.stringify(board),ch:capByH.slice(),ca:capByA.slice(),lm:lastMove,
+                hm:halfmove,pk:posKeys.length,ml:JSON.stringify(moveLog)});
   lastMove=[mv[0],mv[1]];
   const st=makeMove(board,mv,promo);
   recordCapture(st,'human');
   sel=null;selTargets=[];
   turn=aiColor; busy=true;
   updatePanel();
+  const res=commitMove(st,humanColor);
   animateMove(st,()=>{
-    const state=gameState(aiColor);
-    if(state==='mate'){setStatus('<b>Checkmate \u2014 you win!</b>');gameOver=true;busy=false;render();return;}
-    if(state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;busy=false;render();return;}
-    setStatus(state==='check'?'Check! Computer thinking\u2026':'Computer thinking\u2026');
+    if(res.state==='mate'){setStatus('<b>Checkmate \u2014 you win!</b>');gameOver=true;busy=false;render();showEndPopup('You win!','Checkmate. Well played.');return;}
+    if(res.state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;busy=false;render();showEndPopup('Draw','Stalemate \u2014 the opponent has no legal moves but is not in check.');return;}
+    if(res.draw){setStatus('Draw \u2014 '+res.draw+'.');gameOver=true;busy=false;render();showEndPopup('Draw',drawExplain(res.draw));return;}
+    setStatus(res.state==='check'?'Check! Computer thinking\u2026':'Computer thinking\u2026');
     setTimeout(aiTurn,80);
   });
 }
@@ -526,13 +684,21 @@ function aiTurn(){
   recordCapture(st,'ai');
   turn=humanColor;
   updatePanel();
+  const res=commitMove(st,aiColor);
   animateMove(st,()=>{
     busy=false;
-    const state=gameState(humanColor);
-    if(state==='mate'){setStatus('<b>Checkmate \u2014 the computer wins.</b>');gameOver=true;return;}
-    if(state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;return;}
-    setStatus(state==='check'?'<b>Check!</b> Your move.':'Your move');
+    if(res.state==='mate'){setStatus('<b>Checkmate \u2014 the computer wins.</b>');gameOver=true;showEndPopup('You lose','Checkmate. Better luck next time.');return;}
+    if(res.state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;showEndPopup('Draw','Stalemate \u2014 you have no legal moves but are not in check.');return;}
+    if(res.draw){setStatus('Draw \u2014 '+res.draw+'.');gameOver=true;showEndPopup('Draw',drawExplain(res.draw));return;}
+    setStatus(res.state==='check'?'<b>Check!</b> Your move.':'Your move');
   });
+}
+
+function drawExplain(reason){
+  if(reason==='fifty-move rule') return 'Fifty\u2011move rule \u2014 50&nbsp;consecutive moves have been played by each side without a capture or pawn move.';
+  if(reason==='threefold repetition') return 'Threefold repetition \u2014 the same board position has occurred three times with the same side to move.';
+  if(reason==='insufficient material') return 'Insufficient material \u2014 neither side has enough pieces remaining to deliver checkmate.';
+  return reason;
 }
 
 function onSquare(i){
@@ -581,11 +747,16 @@ function startGame(lvl){
   humanColor=chosenSide;
   aiColor=humanColor==='w'?'b':'w';
   ROT=humanColor==='b'?180:0;
+  allowUndo=document.getElementById('allowUndoChk').checked;
+  document.getElementById('undoBtn').style.display=allowUndo?'':'none';
   board=initialBoard();
   turn='w'; sel=null; selTargets=[]; lastMove=null; history=[];
   gameOver=false; busy=false; pendingPromo=null;
   capByH=[]; capByA=[];
+  halfmove=0; moveLog=[]; posKeys=[posKey('w')];
+  renderMoves();
   document.getElementById('startOverlay').classList.add('hidden');
+  document.getElementById('endOverlay').classList.add('hidden');
   const sideName=humanColor==='w'?'White':'Black';
   setStatus('Playing '+sideName+' vs <b>'+level.name+'</b> ('+level.elo+')');
   updatePanel();
@@ -601,10 +772,12 @@ function showStart(){
   setStatus('Choose your side and difficulty');
 }
 function undo(){
-  if(busy||!history.length||pendingPromo)return;
+  if(!allowUndo||busy||!history.length||pendingPromo)return;
   const h=history.pop();
   board=JSON.parse(h.b);
   capByH=h.ch; capByA=h.ca; lastMove=h.lm;
+  halfmove=h.hm; posKeys=posKeys.slice(0,h.pk); moveLog=JSON.parse(h.ml);
+  renderMoves();
   turn=humanColor; sel=null; selTargets=[]; gameOver=false;
   setStatus('Your move');
   updatePanel();
@@ -612,16 +785,32 @@ function undo(){
 }
 
 const lvlList=document.getElementById('lvlList');
-for(const lvl of LEVELS){
+const startBtn=document.getElementById('startBtn');
+let chosenLevel=null;
+const lvlBtns=[];
+LEVELS.forEach((lvl,ix)=>{
   const b=document.createElement('button');
   b.className='lvlBtn';
-  b.innerHTML='<span>'+lvl.name+'<br><span class="elo">'+lvl.blurb+'</span></span><span class="elo">'+lvl.elo+'</span>';
-  b.addEventListener('click',()=>startGame(lvl));
+  b.innerHTML='<div class="lvlTop"><span>'+lvl.name+'</span><span class="elo">'+lvl.elo+'</span></div><div class="lvlBlurb">'+lvl.blurb+'</div>';
+  b.addEventListener('click',()=>{
+    chosenLevel=lvl;
+    lvlBtns.forEach((btn,j)=>btn.classList.toggle('active',j===ix));
+    startBtn.disabled=false;
+  });
+  lvlBtns.push(b);
   lvlList.appendChild(b);
-}
+});
+startBtn.addEventListener('click',()=>{if(chosenLevel)startGame(chosenLevel);});
+document.getElementById('endNewBtn').addEventListener('click',()=>{
+  document.getElementById('endOverlay').classList.add('hidden');
+  showStart();
+});
 
 document.getElementById('newBtn').addEventListener('click',()=>{if(!busy)showStart();});
 document.getElementById('undoBtn').addEventListener('click',undo);
+document.getElementById('moveToggle').addEventListener('click',()=>{
+  document.getElementById('movePanel').classList.toggle('collapsed');
+});
 render();
 document.getElementById('capByH').textContent='\u2013';
 document.getElementById('capByA').textContent='\u2013';
