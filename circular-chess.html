@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Circular chess</title>
+<style>
+  :root{
+    --bg:#5a6f7e; --light:#f4f2ea; --dark:#c9c7bf; --line:#6b6b66;
+    --sel:#f2c14e; --dot:rgba(30,50,80,.55); --last:rgba(242,193,78,.45);
+    --ink:#1e2d38;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:Georgia,'Times New Roman',serif;
+       display:flex;flex-direction:column;align-items:center;min-height:100vh;color:#eef1f3}
+  h1{font-weight:normal;font-size:26px;letter-spacing:.06em;margin:18px 0 2px}
+  #status{font-size:17px;margin:4px 0 10px;min-height:24px}
+  #status b{color:#f2c14e}
+  #boardwrap{width:min(92vmin,640px);position:relative}
+  svg{display:block;width:100%;height:auto}
+  .sq{cursor:pointer}
+  .pc{pointer-events:none;user-select:none}
+  #controls{display:flex;gap:10px;margin:14px 0 8px}
+  button{font-family:inherit;font-size:15px;padding:8px 18px;border:1px solid var(--ink);
+         border-radius:6px;background:#f4f2ea;color:var(--ink);cursor:pointer}
+  button:hover{background:#fffdf5}
+  button:active{transform:scale(.98)}
+  #note{font-size:13px;opacity:.8;margin-bottom:22px;text-align:center;max-width:560px;padding:0 12px}
+
+  #capturePanel{position:fixed;top:12px;left:12px;background:rgba(244,242,234,.95);
+    border:1px solid var(--ink);border-radius:8px;padding:10px 14px;min-width:175px;
+    font-size:14px;line-height:1.5;z-index:5;color:var(--ink)}
+  #capturePanel h2{font-size:13px;font-weight:normal;letter-spacing:.08em;margin:0 0 6px;
+    text-transform:uppercase;opacity:.7}
+  .capRow{display:flex;align-items:baseline;gap:6px;min-height:24px}
+  .capRow .who{font-size:13px;width:64px;opacity:.8}
+  .capRow .glyphs{font-size:20px;letter-spacing:2px}
+  #matDiff{margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,45,56,.25);font-size:14px}
+  #matDiff b{font-size:16px}
+
+  .overlay{position:fixed;inset:0;background:rgba(30,45,56,.6);display:flex;
+    align-items:center;justify-content:center;z-index:10}
+  .modal{background:#f4f2ea;border:2px solid var(--ink);border-radius:12px;
+    padding:26px 30px;max-width:440px;width:92%;text-align:center;color:var(--ink)}
+  .modal h2{font-weight:normal;font-size:22px;margin:0 0 4px}
+  .modal p{font-size:14px;opacity:.8;margin:0 0 18px}
+
+  .sideRow{display:flex;gap:10px;margin:0 0 20px;justify-content:center}
+  .sideBtn{flex:1;padding:14px 10px;font-size:16px;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .sideBtn .piece{font-size:34px;line-height:1}
+  .sideBtn.active{background:var(--ink);color:#f4f2ea;border-color:var(--ink)}
+
+  .lvlBtn{display:flex;justify-content:space-between;align-items:baseline;width:100%;
+    margin:8px 0;padding:12px 18px;font-size:16px;text-align:left}
+  .lvlBtn .elo{font-size:13px;opacity:.7}
+  .promoBtn{font-size:38px;padding:6px 14px;margin:4px;line-height:1}
+  .hidden{display:none}
+  @media (max-width:900px){
+    #capturePanel{position:static;margin:6px auto 10px;order:0}
+  }
+</style>
+</head>
+<body>
+<h1>Circular chess</h1>
+<div id="status">Choose your side and difficulty</div>
+<div id="boardwrap">
+<svg id="board" viewBox="0 0 700 700" role="img" aria-label="Circular chess board"></svg>
+</div>
+<div id="controls">
+  <button id="newBtn">New game</button>
+  <button id="undoBtn">Undo</button>
+</div>
+<div id="note">Pieces move as in standard chess, wrapping around the ring. Pawns promote on the
+last square before a dotted line. No castling, no en passant. The dotted lines have no other
+effect. ELO ratings are rough estimates for a variant with no established rating pool.</div>
+
+<div id="capturePanel">
+  <h2>Captured</h2>
+  <div class="capRow"><span class="who">You took</span><span class="glyphs" id="capByH">&ndash;</span></div>
+  <div class="capRow"><span class="who">AI took</span><span class="glyphs" id="capByA">&ndash;</span></div>
+  <div id="matDiff">Material: <b id="diffVal">even</b></div>
+</div>
+
+<div class="overlay" id="startOverlay">
+  <div class="modal">
+    <h2>Circular chess</h2>
+    <p>Pick a side, then choose your opponent.</p>
+    <div class="sideRow">
+      <button class="sideBtn active" id="sideW" aria-label="Play as White">
+        <span class="piece">&#9812;</span>Play White
+      </button>
+      <button class="sideBtn" id="sideB" aria-label="Play as Black">
+        <span class="piece">&#9818;</span>Play Black
+      </button>
+    </div>
+    <div id="lvlList"></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="promoOverlay">
+  <div class="modal">
+    <h2>Promote your pawn</h2>
+    <p>Choose a piece:</p>
+    <div id="promoBtns"></div>
+  </div>
+</div>
+
+<script>
+/* ===== ENGINE START ===== */
+const NF=16, NR=4;
+const VAL={P:100,N:300,B:315,R:500,Q:900,K:100000};
+
+function wrapF(f){return ((f%NF)+NF)%NF;}
+function idx(f,r){return r*NF+f;}
+function crosses(a,b){
+  return (a===0&&b===15)||(a===15&&b===0)||(a===7&&b===8)||(a===8&&b===7);
+}
+
+function initialBoard(){
+  const b=new Array(64).fill(null);
+  const col=['K','B','N','R'];
+  const colQ=['Q','B','N','R'];
+  for(let r=0;r<NR;r++){
+    b[idx(0,r)] ={t:col[r], c:'b',m:false};
+    b[idx(15,r)]={t:colQ[r],c:'b',m:false};
+    b[idx(7,r)] ={t:col[r], c:'w',m:false};
+    b[idx(8,r)] ={t:colQ[r],c:'w',m:false};
+    b[idx(1,r)] ={t:'P',c:'b',d: 1,m:false};
+    b[idx(14,r)]={t:'P',c:'b',d:-1,m:false};
+    b[idx(6,r)] ={t:'P',c:'w',d:-1,m:false};
+    b[idx(9,r)] ={t:'P',c:'w',d: 1,m:false};
+  }
+  return b;
+}
+
+const KN_OFF=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+const ROOK_D=[[1,0],[-1,0],[0,1],[0,-1]];
+const BISH_D=[[1,1],[1,-1],[-1,1],[-1,-1]];
+const QUEEN_D=ROOK_D.concat(BISH_D);
+
+function genPseudo(b,color){
+  const mv=[], seen=new Set();
+  function push(from,to){
+    const k=from*64+to;
+    if(!seen.has(k)){seen.add(k);mv.push([from,to]);}
+  }
+  for(let i=0;i<64;i++){
+    const p=b[i];
+    if(!p||p.c!==color)continue;
+    const f=i%NF, r=(i/NF)|0;
+    if(p.t==='P'){
+      const f2=wrapF(f+p.d);
+      if(!crosses(f,f2)){
+        if(!b[idx(f2,r)]){
+          push(i,idx(f2,r));
+          if(!p.m){
+            const f3=wrapF(f2+p.d);
+            if(!crosses(f2,f3)&&!b[idx(f3,r)]) push(i,idx(f3,r));
+          }
+        }
+        for(const dr of [-1,1]){
+          const r2=r+dr;
+          if(r2<0||r2>=NR)continue;
+          const j=idx(f2,r2);
+          if(b[j]&&b[j].c!==color) push(i,j);
+        }
+      }
+    }else if(p.t==='N'){
+      for(const [df,dr] of KN_OFF){
+        const r2=r+dr;
+        if(r2<0||r2>=NR)continue;
+        const j=idx(wrapF(f+df),r2);
+        if(!b[j]||b[j].c!==color) push(i,j);
+      }
+    }else if(p.t==='K'){
+      for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){
+        if(!df&&!dr)continue;
+        const r2=r+dr;
+        if(r2<0||r2>=NR)continue;
+        const j=idx(wrapF(f+df),r2);
+        if(!b[j]||b[j].c!==color) push(i,j);
+      }
+    }else{
+      const dirs=p.t==='R'?ROOK_D:p.t==='B'?BISH_D:QUEEN_D;
+      for(const [df,dr] of dirs){
+        let f2=f,r2=r,steps=0;
+        while(steps<NF-1){
+          f2=wrapF(f2+df); r2+=dr; steps++;
+          if(r2<0||r2>=NR)break;
+          const j=idx(f2,r2);
+          if(j===i)break;
+          if(!b[j]){push(i,j);continue;}
+          if(b[j].c!==color) push(i,j);
+          break;
+        }
+      }
+    }
+  }
+  return mv;
+}
+
+function isPromoMove(b,mv){
+  const p=b[mv[0]];
+  if(!p||p.t!=='P')return false;
+  const f2=mv[1]%NF;
+  return crosses(f2,wrapF(f2+p.d));
+}
+
+function makeMove(b,mv,promo){
+  const [from,to]=mv;
+  const p=b[from];
+  const st={from,to,cap:b[to],pm:p.m,pt:p.t};
+  b[to]=p; b[from]=null; p.m=true;
+  if(p.t==='P'){
+    const f2=to%NF;
+    if(crosses(f2,wrapF(f2+p.d))) p.t=promo||'Q';
+  }
+  return st;
+}
+function unMove(b,st){
+  const p=b[st.to];
+  p.t=st.pt; p.m=st.pm;
+  b[st.from]=p; b[st.to]=st.cap;
+}
+
+function kingIdx(b,c){
+  for(let i=0;i<64;i++) if(b[i]&&b[i].t==='K'&&b[i].c===c) return i;
+  return -1;
+}
+function inCheck(b,c){
+  const k=kingIdx(b,c);
+  if(k<0)return true;
+  const opp=c==='w'?'b':'w';
+  const mv=genPseudo(b,opp);
+  for(const m of mv) if(m[1]===k) return true;
+  return false;
+}
+function legalMoves(b,c){
+  const out=[];
+  for(const m of genPseudo(b,c)){
+    const st=makeMove(b,m);
+    if(!inCheck(b,c)) out.push(m);
+    unMove(b,st);
+  }
+  return out;
+}
+
+function stepsToPromo(f,d){
+  if(d===1)  return Math.min((15-f+NF)%NF,(7-f+NF)%NF);
+  return Math.min((f+NF)%NF,(f-8+NF)%NF);
+}
+function evalBoard(b){
+  let s=0;
+  for(let i=0;i<64;i++){
+    const p=b[i];
+    if(!p)continue;
+    let v=VAL[p.t];
+    if(p.t==='P') v+=(13-stepsToPromo(i%NF,p.d))*7;
+    else if(p.t==='N'||p.t==='B'){
+      const r=(i/NF)|0;
+      v+=(r===1||r===2)?8:0;
+    }
+    s+= p.c==='b'? v : -v;
+  }
+  return s;
+}
+
+function search(b,depth,alpha,beta,c){
+  if(depth===0) return c==='b'?evalBoard(b):-evalBoard(b);
+  const moves=genPseudo(b,c);
+  moves.sort((m,n)=>{
+    const a=b[n[1]]?VAL[b[n[1]].t]:0, z=b[m[1]]?VAL[b[m[1]].t]:0;
+    return a-z;
+  });
+  let best=-Infinity;
+  for(const m of moves){
+    if(b[m[1]]&&b[m[1]].t==='K') return 200000+depth;
+    const st=makeMove(b,m);
+    const sc=-search(b,depth-1,-beta,-alpha,c==='b'?'w':'b');
+    unMove(b,st);
+    if(sc>best)best=sc;
+    if(sc>alpha)alpha=sc;
+    if(alpha>=beta)break;
+  }
+  return best===-Infinity?0:best;
+}
+
+function pickAiMove(b,aiCol,depth,rand){
+  const legal=legalMoves(b,aiCol);
+  if(!legal.length)return null;
+  const opp=aiCol==='w'?'b':'w';
+  legal.sort((m,n)=>{
+    const a=b[n[1]]?VAL[b[n[1]].t]:0, z=b[m[1]]?VAL[b[m[1]].t]:0;
+    return a-z;
+  });
+  let best=null,bestS=-Infinity;
+  for(const m of legal){
+    const st=makeMove(b,m);
+    let sc=-search(b,depth,-Infinity,Infinity,opp);
+    sc+=Math.random()*rand;
+    unMove(b,st);
+    if(sc>bestS){bestS=sc;best=m;}
+  }
+  return best;
+}
+/* ===== ENGINE END ===== */
+
+/* ===== UI ===== */
+const CX=350,CY=350,RIN=104,RW=56.5;
+const GLYPH={w:{K:'\u2654',Q:'\u2655',R:'\u2656',B:'\u2657',N:'\u2658',P:'\u2659'},
+             b:{K:'\u265A',Q:'\u265B',R:'\u265C',B:'\u265D',N:'\u265E',P:'\u265F'}};
+const ORDER=['Q','R','B','N','P'];
+
+const LEVELS=[
+  {name:'Novice',  elo:'~600 ELO',  depth:1, rand:150, blurb:'Sees one move ahead, blunders often'},
+  {name:'Casual',  elo:'~1000 ELO', depth:2, rand:45,  blurb:'Solid basics, misses tactics'},
+  {name:'Club',    elo:'~1400 ELO', depth:3, rand:10,  blurb:'Sharp tactics, punishes mistakes'},
+  {name:'Master',  elo:'~1800 ELO', depth:4, rand:3,   blurb:'Deep search — thinks a few seconds'}
+];
+
+let board, turn, sel, selTargets, lastMove, history, gameOver, busy;
+let level=null, capByH, capByA, hideIdx=null, ghost=null, pendingPromo=null;
+let humanColor='w', aiColor='b', ROT=0;
+
+const svg=document.getElementById('board');
+const statusEl=document.getElementById('status');
+
+/* side picker */
+const sideW=document.getElementById('sideW');
+const sideB=document.getElementById('sideB');
+let chosenSide='w';
+function pickSide(s){
+  chosenSide=s;
+  sideW.classList.toggle('active',s==='w');
+  sideB.classList.toggle('active',s==='b');
+}
+sideW.addEventListener('click',()=>pickSide('w'));
+sideB.addEventListener('click',()=>pickSide('b'));
+
+function pt(deg,rad){
+  const t=deg*Math.PI/180;
+  return (CX+rad*Math.cos(t)).toFixed(2)+' '+(CY+rad*Math.sin(t)).toFixed(2);
+}
+function sectorPath(f,r){
+  const a0=-90+f*22.5+ROT, a1=a0+22.5;
+  const R0=RIN+r*RW, R1=R0+RW;
+  return 'M '+pt(a0,R1)+' A '+R1+' '+R1+' 0 0 1 '+pt(a1,R1)+
+         ' L '+pt(a1,R0)+' A '+R0+' '+R0+' 0 0 0 '+pt(a0,R0)+' Z';
+}
+function polarOf(i){
+  const f=i%NF, r=(i/NF)|0;
+  return [-90+f*22.5+11.25+ROT, RIN+r*RW+RW/2, r];
+}
+function sqCenter(f,r){
+  const a=(-90+f*22.5+11.25+ROT)*Math.PI/180;
+  const rad=RIN+r*RW+RW/2;
+  return [CX+rad*Math.cos(a), CY+rad*Math.sin(a)];
+}
+function el(name,attrs){
+  const e=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const k in attrs) e.setAttribute(k,attrs[k]);
+  return e;
+}
+function pieceText(x,y,size,p,type){
+  const g=GLYPH.b[type||p.t];
+  const t=el('text',{x:x,y:y,'text-anchor':'middle','dominant-baseline':'central',
+    'font-size':size,'class':'pc',
+    fill:p.c==='w'?'#f0ecdf':'#1a1a1a',
+    stroke:p.c==='w'?'#5a5248':'#1a1a1a',
+    'stroke-width':p.c==='w'?1:0.3,
+    'paint-order':'stroke'});
+  t.textContent=g;
+  return t;
+}
+
+function render(){
+  svg.innerHTML='';
+  const ROUT=RIN+NR*RW;
+  svg.appendChild(el('circle',{cx:CX,cy:CY,r:ROUT+6,fill:'none',stroke:'var(--line)','stroke-width':6}));
+  svg.appendChild(el('circle',{cx:CX,cy:CY,r:RIN-3,fill:'none',stroke:'var(--line)','stroke-width':6}));
+
+  const checkedIdx = (board&&!gameOver&&inCheck(board,turn)) ? kingIdx(board,turn) : -1;
+
+  for(let r=0;r<NR;r++)for(let f=0;f<NF;f++){
+    const i=idx(f,r);
+    const fill=((f+r)%2===0)?'var(--light)':'var(--dark)';
+    const path=el('path',{d:sectorPath(f,r),fill,stroke:'#a9a79f','stroke-width':.6,'class':'sq'});
+    path.addEventListener('click',()=>onSquare(i));
+    svg.appendChild(path);
+    if(lastMove&&(i===lastMove[0]||i===lastMove[1]))
+      svg.appendChild(overlay(f,r,'var(--last)'));
+    if(i===checkedIdx)
+      svg.appendChild(overlay(f,r,'rgba(216,90,48,.5)'));
+    if(sel===i)
+      svg.appendChild(overlay(f,r,'rgba(242,193,78,.6)'));
+  }
+
+  const dash={stroke:'var(--line)','stroke-width':4,'stroke-dasharray':'10 8'};
+  const dA=(-90+ROT)*Math.PI/180, dB=(90+ROT)*Math.PI/180, RI=RIN-3, RO=RIN+NR*RW+3;
+  svg.appendChild(el('line',Object.assign({x1:CX+RI*Math.cos(dA),y1:CY+RI*Math.sin(dA),
+    x2:CX+RO*Math.cos(dA),y2:CY+RO*Math.sin(dA)},dash)));
+  svg.appendChild(el('line',Object.assign({x1:CX+RI*Math.cos(dB),y1:CY+RI*Math.sin(dB),
+    x2:CX+RO*Math.cos(dB),y2:CY+RO*Math.sin(dB)},dash)));
+
+  if(ghost){
+    const f=ghost.idx%NF, r=(ghost.idx/NF)|0;
+    const [x,y]=sqCenter(f,r);
+    svg.appendChild(pieceText(x,y,27+r*4.5,ghost.p));
+  }
+
+  if(board) for(let r=0;r<NR;r++)for(let f=0;f<NF;f++){
+    const i=idx(f,r);
+    const p=board[i];
+    if(!p||i===hideIdx)continue;
+    const [x,y]=sqCenter(f,r);
+    svg.appendChild(pieceText(x,y,27+r*4.5,p));
+  }
+
+  if(sel!=null){
+    for(const to of selTargets){
+      const f=to%NF, r=(to/NF)|0;
+      const [x,y]=sqCenter(f,r);
+      if(board[to]){
+        svg.appendChild(el('circle',{cx:x,cy:y,r:RW/2-6,fill:'none',stroke:'var(--dot)','stroke-width':4,'pointer-events':'none'}));
+      }else{
+        svg.appendChild(el('circle',{cx:x,cy:y,r:8,fill:'var(--dot)','pointer-events':'none'}));
+      }
+    }
+  }
+}
+function overlay(f,r,color){
+  return el('path',{d:sectorPath(f,r),fill:color,'pointer-events':'none'});
+}
+function setStatus(html){statusEl.innerHTML=html;}
+
+function updatePanel(){
+  const sortCap=a=>a.slice().sort((x,y)=>ORDER.indexOf(x)-ORDER.indexOf(y));
+  const aiGlyph=GLYPH[humanColor];
+  const hGlyph=GLYPH[aiColor];
+  document.getElementById('capByH').textContent =
+    capByH.length? sortCap(capByH).map(t=>aiGlyph[t]).join('') : '\u2013';
+  document.getElementById('capByA').textContent =
+    capByA.length? sortCap(capByA).map(t=>hGlyph[t]).join('') : '\u2013';
+  let hMat=0, aMat=0;
+  for(const p of board){
+    if(!p||p.t==='K')continue;
+    if(p.c===humanColor) hMat+=VAL[p.t]; else aMat+=VAL[p.t];
+  }
+  const d=Math.round((hMat-aMat)/100);
+  const dv=document.getElementById('diffVal');
+  if(d===0) dv.textContent='even';
+  else if(d>0) dv.textContent='you +'+d;
+  else dv.textContent='AI +'+(-d);
+}
+
+function easeInOut(k){return k<.5 ? 2*k*k : 1-Math.pow(-2*k+2,2)/2;}
+
+function animateMove(st,done){
+  const p=board[st.to];
+  const [a0,rad0,r0]=polarOf(st.from);
+  const [a1,rad1,r1]=polarOf(st.to);
+  let da=((a1-a0+540)%360)-180;
+  const dist=Math.max(Math.abs(da)/22.5, Math.abs(r1-r0));
+  const dur=Math.min(520, 180+dist*55);
+  hideIdx=st.to;
+  ghost=st.cap?{idx:st.to,p:st.cap}:null;
+  render();
+  const sa=a0*Math.PI/180;
+  const mover=pieceText(CX+rad0*Math.cos(sa),CY+rad0*Math.sin(sa),27+r0*4.5,p,st.pt);
+  svg.appendChild(mover);
+  const start=performance.now();
+  function frame(now){
+    const k=Math.min(1,(now-start)/dur);
+    const e=easeInOut(k);
+    const a=(a0+da*e)*Math.PI/180;
+    const rad=rad0+(rad1-rad0)*e;
+    mover.setAttribute('x',CX+rad*Math.cos(a));
+    mover.setAttribute('y',CY+rad*Math.sin(a));
+    mover.setAttribute('font-size',(27+r0*4.5)+((r1-r0)*4.5)*e);
+    if(k<1){requestAnimationFrame(frame);}
+    else{
+      hideIdx=null; ghost=null;
+      render();
+      done();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function gameState(color){
+  const legal=legalMoves(board,color);
+  const chk=inCheck(board,color);
+  if(!legal.length) return chk?'mate':'stale';
+  return chk?'check':'ok';
+}
+
+function recordCapture(st,byWho){
+  if(st.cap){
+    if(byWho==='human') capByH.push(st.cap.t);
+    else capByA.push(st.cap.t);
+  }
+}
+
+function playerMove(mv,promo){
+  history.push({b:JSON.stringify(board),ch:capByH.slice(),ca:capByA.slice(),lm:lastMove});
+  lastMove=[mv[0],mv[1]];
+  const st=makeMove(board,mv,promo);
+  recordCapture(st,'human');
+  sel=null;selTargets=[];
+  turn=aiColor; busy=true;
+  updatePanel();
+  animateMove(st,()=>{
+    const state=gameState(aiColor);
+    if(state==='mate'){setStatus('<b>Checkmate \u2014 you win!</b>');gameOver=true;busy=false;render();return;}
+    if(state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;busy=false;render();return;}
+    setStatus(state==='check'?'Check! Computer thinking\u2026':'Computer thinking\u2026');
+    setTimeout(aiTurn,80);
+  });
+}
+
+function aiTurn(){
+  const m=pickAiMove(board,aiColor,level.depth,level.rand);
+  if(!m){busy=false;return;}
+  lastMove=[m[0],m[1]];
+  const st=makeMove(board,m);
+  recordCapture(st,'ai');
+  turn=humanColor;
+  updatePanel();
+  animateMove(st,()=>{
+    busy=false;
+    const state=gameState(humanColor);
+    if(state==='mate'){setStatus('<b>Checkmate \u2014 the computer wins.</b>');gameOver=true;return;}
+    if(state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;return;}
+    setStatus(state==='check'?'<b>Check!</b> Your move.':'Your move');
+  });
+}
+
+function onSquare(i){
+  if(!board||gameOver||busy||turn!==humanColor||pendingPromo)return;
+  const p=board[i];
+  if(sel!=null&&selTargets.includes(i)){
+    const mv=[sel,i];
+    if(isPromoMove(board,mv)){
+      pendingPromo=mv;
+      buildPromoBtns();
+      document.getElementById('promoOverlay').classList.remove('hidden');
+      return;
+    }
+    playerMove(mv);
+    return;
+  }
+  if(p&&p.c===humanColor){
+    sel=i;
+    selTargets=legalMoves(board,humanColor).filter(m=>m[0]===i).map(m=>m[1]);
+  }else{
+    sel=null;selTargets=[];
+  }
+  render();
+}
+
+function buildPromoBtns(){
+  const c=document.getElementById('promoBtns');
+  c.innerHTML='';
+  for(const t of ['Q','R','B','N']){
+    const b=document.createElement('button');
+    b.className='promoBtn';
+    b.textContent=GLYPH[humanColor][t];
+    b.setAttribute('aria-label','Promote to '+t);
+    b.addEventListener('click',()=>{
+      const mv=pendingPromo;
+      pendingPromo=null;
+      document.getElementById('promoOverlay').classList.add('hidden');
+      playerMove(mv,t);
+    });
+    c.appendChild(b);
+  }
+}
+
+function startGame(lvl){
+  level=lvl;
+  humanColor=chosenSide;
+  aiColor=humanColor==='w'?'b':'w';
+  ROT=humanColor==='b'?180:0;
+  board=initialBoard();
+  turn='w'; sel=null; selTargets=[]; lastMove=null; history=[];
+  gameOver=false; busy=false; pendingPromo=null;
+  capByH=[]; capByA=[];
+  document.getElementById('startOverlay').classList.add('hidden');
+  const sideName=humanColor==='w'?'White':'Black';
+  setStatus('Playing '+sideName+' vs <b>'+level.name+'</b> ('+level.elo+')');
+  updatePanel();
+  render();
+  if(humanColor==='b'){
+    busy=true;
+    setStatus('Computer thinking\u2026');
+    setTimeout(aiTurn,250);
+  }
+}
+function showStart(){
+  document.getElementById('startOverlay').classList.remove('hidden');
+  setStatus('Choose your side and difficulty');
+}
+function undo(){
+  if(busy||!history.length||pendingPromo)return;
+  const h=history.pop();
+  board=JSON.parse(h.b);
+  capByH=h.ch; capByA=h.ca; lastMove=h.lm;
+  turn=humanColor; sel=null; selTargets=[]; gameOver=false;
+  setStatus('Your move');
+  updatePanel();
+  render();
+}
+
+const lvlList=document.getElementById('lvlList');
+for(const lvl of LEVELS){
+  const b=document.createElement('button');
+  b.className='lvlBtn';
+  b.innerHTML='<span>'+lvl.name+'<br><span class="elo">'+lvl.blurb+'</span></span><span class="elo">'+lvl.elo+'</span>';
+  b.addEventListener('click',()=>startGame(lvl));
+  lvlList.appendChild(b);
+}
+
+document.getElementById('newBtn').addEventListener('click',()=>{if(!busy)showStart();});
+document.getElementById('undoBtn').addEventListener('click',undo);
+render();
+document.getElementById('capByH').textContent='\u2013';
+document.getElementById('capByA').textContent='\u2013';
+document.getElementById('diffVal').textContent='even';
+showStart();
+</script>
+</body>
+</html>
