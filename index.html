@@ -2,8 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Circular chess</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="Play circular chess against the computer — a chess variant on a ring-shaped board. Four difficulty levels, move notation, and full draw rules.">
+<meta name="theme-color" content="#5a6f7e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%235a6f7e'/%3E%3Ccircle cx='32' cy='32' r='25' fill='%23f4f2ea'/%3E%3Cpath d='M32 7 A25 25 0 0 1 57 32 L45 32 A13 13 0 0 0 32 19 Z' fill='%23c9c7bf'/%3E%3Cpath d='M32 57 A25 25 0 0 1 7 32 L19 32 A13 13 0 0 0 32 45 Z' fill='%23c9c7bf'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%235a6f7e'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:title" content="Circular Chess">
+<meta property="og:description" content="Play circular chess against the computer — a chess variant on a ring-shaped board with four difficulty levels.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<title>Circular Chess — Play vs Computer</title>
 <style>
   :root{
     --bg:#5a6f7e; --light:#f4f2ea; --dark:#c9c7bf; --line:#6b6b66;
@@ -12,7 +21,8 @@
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);font-family:Georgia,'Times New Roman',serif;
-       display:flex;flex-direction:column;align-items:center;min-height:100vh;color:#eef1f3}
+       display:flex;flex-direction:column;align-items:center;min-height:100vh;color:#eef1f3;
+       padding-bottom:calc(10px + env(safe-area-inset-bottom))}
   h1{font-weight:normal;font-size:26px;letter-spacing:.06em;margin:18px 0 2px}
   #status{font-size:17px;margin:4px 0 10px;min-height:24px}
   #status b{color:#f2c14e}
@@ -57,7 +67,19 @@
   .overlay{position:fixed;inset:0;background:rgba(30,45,56,.6);display:flex;
     align-items:center;justify-content:center;z-index:10}
   .modal{background:#f4f2ea;border:2px solid var(--ink);border-radius:12px;
-    padding:26px 30px;max-width:440px;width:92%;text-align:center;color:var(--ink)}
+    padding:26px 30px;max-width:440px;width:92%;text-align:center;color:var(--ink);
+    max-height:88vh;overflow-y:auto}
+  #helpModal{text-align:left;max-width:480px}
+  #helpOverlay{z-index:20}
+  #helpModal h2{text-align:center}
+  #helpModal h3{font-weight:normal;font-size:15px;letter-spacing:.06em;text-transform:uppercase;
+    opacity:.7;margin:16px 0 4px}
+  #helpModal p{font-size:14px;opacity:.95;margin:0;line-height:1.55;text-align:left}
+  #helpDiagram{display:flex;justify-content:center;margin:4px 0 6px}
+  #helpDiagram svg{width:265px;height:auto}
+  #controls{flex-wrap:wrap;justify-content:center}
+  .sq:focus{outline:none}
+  .sq:focus-visible{stroke:var(--sel);stroke-width:3}
   .modal h2{font-weight:normal;font-size:22px;margin:0 0 4px}
   .modal p{font-size:14px;opacity:.8;margin:0 0 18px}
 
@@ -76,6 +98,11 @@
     background:var(--ink);color:#f4f2ea;border-color:var(--ink)}
   #startBtn:hover{background:#31485a}
   #startBtn:disabled{opacity:.45;cursor:not-allowed;background:var(--ink)}
+  .linkBtn{background:none;border:none;color:var(--ink);opacity:.7;font-size:14px;
+    text-decoration:underline;padding:10px 8px 2px;margin:0 auto;display:block;cursor:pointer}
+  .linkBtn:hover{background:none;opacity:1}
+  #startHelpBtn{font-size:16px;opacity:.85;padding:14px 8px 4px}
+  #helpBtn{font-size:13px;padding:6px 12px;opacity:.85}
   #endNewBtn{width:100%;margin-top:6px;padding:12px;font-size:16px;
     background:var(--ink);color:#f4f2ea;border-color:var(--ink)}
   #endNewBtn:hover{background:#31485a}
@@ -86,21 +113,35 @@
   .optRow input{width:16px;height:16px;accent-color:var(--ink)}
   .promoBtn{font-size:38px;padding:6px 14px;margin:4px;line-height:1}
   .hidden{display:none}
-  @media (max-width:900px){
-    #capturePanel,#movePanel{position:static;margin:6px auto 10px;order:0;width:auto;
-      max-width:min(92vmin,640px);max-height:200px}
+  @media (max-width:1100px){
+    h1{font-size:20px;margin:10px 0 0;order:0}
+    #status{font-size:15px;margin:2px 0 6px;order:1}
+    #boardwrap{order:2}
+    #controls{order:3;margin:10px 0 4px}
+    #capturePanel{order:4}
+    #movePanel{order:5}
+    #note{order:6;margin-bottom:14px}
+    #capturePanel,#movePanel{position:static;width:min(92vmin,640px);margin:5px 0;max-height:none}
+    #capturePanel{display:flex;align-items:center;gap:14px;padding:8px 12px;flex-wrap:wrap}
+    #capturePanel h2{display:none}
+    #capturePanel .capRow{min-height:0}
+    #capturePanel .capRow .who{width:auto}
+    #matDiff{margin:0;padding:0;border:0;margin-left:auto}
+    #moveList{max-height:160px}
   }
 </style>
 </head>
 <body>
 <h1>Circular chess</h1>
-<div id="status">Choose your side and difficulty</div>
+<div id="status" role="status" aria-live="polite">Choose your side and difficulty</div>
 <div id="boardwrap">
-<svg id="board" viewBox="-14 -14 728 728" role="img" aria-label="Circular chess board"></svg>
+<svg id="board" viewBox="-14 -14 728 728" role="application" aria-label="Circular chess board. Use arrow keys to move between squares, Enter to select."></svg>
 </div>
 <div id="controls">
   <button id="newBtn">New game</button>
   <button id="undoBtn">Undo</button>
+  <button id="muteBtn">Sound: On</button>
+  <button id="helpBtn">How to play</button>
 </div>
 <div id="note">Pieces move as in standard chess, wrapping around the ring. Pawns promote on the
 last square before a dotted line. No castling, no en passant.</div>
@@ -132,6 +173,7 @@ last square before a dotted line. No castling, no en passant.</div>
     <label class="optRow"><input type="checkbox" id="allowUndoChk" checked> Allow move takebacks</label>
     <div id="lvlList"></div>
     <button id="startBtn" disabled>Start game</button>
+    <button id="startHelpBtn" class="linkBtn">How to play</button>
   </div>
 </div>
 
@@ -151,7 +193,44 @@ last square before a dotted line. No castling, no en passant.</div>
   </div>
 </div>
 
-<script>
+<div class="overlay hidden" id="resumeOverlay">
+  <div class="modal">
+    <h2>Game in progress</h2>
+    <p id="resumeInfo"></p>
+    <button id="resumeYes" style="width:100%;margin-bottom:8px;padding:12px;font-size:16px;background:var(--ink);color:#f4f2ea;border-color:var(--ink)">Resume game</button>
+    <button id="resumeNo" style="width:100%;padding:12px;font-size:16px">New game</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="helpOverlay">
+  <div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1">
+    <h2>How to play</h2>
+    <div id="helpDiagram" aria-hidden="true"></div>
+    <h3>The board</h3>
+    <p>The board is a ring of 16 files and 4 rings. Squares are named by <b>ring letter</b>
+    (<b>a</b> innermost to <b>d</b> outermost, shown on the dotted lines) plus <b>file number</b>
+    (<b>1</b>&ndash;<b>16</b> around the outside) &mdash; so <b>c5</b> is ring c, file 5.
+    Files wrap around: a rook on an open ring can travel all the way around the circle.</p>
+    <h3>Moving</h3>
+    <p>All pieces move exactly as in standard chess. Knights jump across rings; bishops
+    and queens wrap diagonally around the circle. Your pawns start at the bottom and march
+    around the ring <b>away from your side in both directions</b> &mdash; half go clockwise,
+    half counter-clockwise (see the arrows above). Pawns capture one ring diagonally inward
+    or outward. A pawn <b>promotes</b> to any piece on the last square before a dotted line.
+    There is no castling and no en passant.</p>
+    <h3>Draws</h3>
+    <p>The game is drawn by <b>stalemate</b> (no legal moves but not in check),
+    <b>threefold repetition</b> (the same position occurs three times),
+    the <b>fifty-move rule</b> (50 moves by each side without a capture or pawn move),
+    or <b>insufficient material</b> (neither side can possibly checkmate).</p>
+    <h3>Keyboard</h3>
+    <p>Arrow keys move around the board (left/right around the ring, up/down between
+    rings). Enter or Space selects a square. Esc closes dialogs.</p>
+    <button id="helpClose" style="width:100%;margin-top:6px;padding:12px;font-size:16px;background:var(--ink);color:#f4f2ea;border-color:var(--ink)">Got it</button>
+  </div>
+</div>
+
+<script id="engineScript">
 /* ===== ENGINE START ===== */
 const NF=16, NR=4;
 const VAL={P:100,N:300,B:315,R:500,Q:900,K:100000};
@@ -350,7 +429,8 @@ function pickAiMove(b,aiCol,depth,rand){
   return best;
 }
 /* ===== ENGINE END ===== */
-
+</script>
+<script>
 /* ===== UI ===== */
 const CX=350,CY=350,RIN=104,RW=56.5;
 const GLYPH={w:{K:'\u2654',Q:'\u2655',R:'\u2656',B:'\u2657',N:'\u2658',P:'\u2659'},
@@ -368,6 +448,57 @@ let board, turn, sel, selTargets, lastMove, history, gameOver, busy;
 let level=null, capByH, capByA, hideIdx=null, ghost=null, pendingPromo=null;
 let humanColor='w', aiColor='b', ROT=0;
 let halfmove=0, posKeys=[], moveLog=[], allowUndo=true;
+let focusIdx=null, sqEls=[];
+
+const PIECE_NAME={P:'pawn',N:'knight',B:'bishop',R:'rook',Q:'queen',K:'king'};
+
+/* ===== SOUND ===== */
+let muted=false;
+try{muted=localStorage.getItem('circularChess_muted')==='1';}catch(e){}
+let audioCtx=null;
+function getCtx(){
+  if(!audioCtx){
+    try{audioCtx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){return null;}
+  }
+  return audioCtx;
+}
+function tone(f,dur,delay,vol){
+  const c=audioCtx, t0=c.currentTime+delay;
+  const o=c.createOscillator(), g=c.createGain();
+  o.type='sine'; o.frequency.value=f;
+  g.gain.setValueAtTime(0.0001,t0);
+  g.gain.exponentialRampToValueAtTime(vol,t0+.012);
+  g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g); g.connect(c.destination);
+  o.start(t0); o.stop(t0+dur+.05);
+}
+function playSound(kind){
+  if(muted)return;
+  const c=getCtx();
+  if(!c)return;
+  try{
+    if(c.state==='suspended')c.resume();
+    if(kind==='move'){tone(300,.09,0,.22);}
+    else if(kind==='capture'){tone(175,.13,0,.32);tone(350,.09,0,.1);}
+    else if(kind==='check'){tone(520,.09,0,.2);tone(700,.13,.09,.2);}
+    else if(kind==='end'){tone(392,.4,0,.16);tone(494,.42,.06,.16);tone(587,.55,.12,.16);}
+  }catch(e){}
+}
+function updateMuteBtn(){
+  document.getElementById('muteBtn').textContent = muted?'Sound: Off':'Sound: On';
+}
+
+/* ===== AI WORKER ===== */
+let aiWorker=null;
+function initWorker(){
+  try{
+    const src=document.getElementById('engineScript').textContent+
+      '\nonmessage=function(e){var d=e.data;var mv=pickAiMove(d.board,d.aiColor,d.depth,d.rand);postMessage(mv);};';
+    aiWorker=new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
+    aiWorker.onmessage=function(e){applyAiMove(e.data);};
+    aiWorker.onerror=function(){aiWorker=null;};
+  }catch(e){aiWorker=null;}
+}
 
 const svg=document.getElementById('board');
 const statusEl=document.getElementById('status');
@@ -428,12 +559,22 @@ function render(){
   svg.appendChild(el('circle',{cx:CX,cy:CY,r:RIN-3,fill:'none',stroke:'var(--line)','stroke-width':6}));
 
   const checkedIdx = (board&&!gameOver&&inCheck(board,turn)) ? kingIdx(board,turn) : -1;
+  const hadFocus = !!(svg.contains && document.activeElement && svg.contains(document.activeElement));
+  sqEls=[];
+  if(focusIdx==null) focusIdx = board ? Math.max(0,kingIdx(board,humanColor)) : 0;
 
   for(let r=0;r<NR;r++)for(let f=0;f<NF;f++){
     const i=idx(f,r);
     const fill=((f+r)%2===0)?'var(--light)':'var(--dark)';
-    const path=el('path',{d:sectorPath(f,r),fill,stroke:'#a9a79f','stroke-width':.6,'class':'sq'});
+    const p2=board?board[i]:null;
+    let lbl=sqName(i)+', '+(p2?((p2.c==='w'?'white ':'black ')+PIECE_NAME[p2.t]):'empty');
+    if(sel===i)lbl+=', selected';
+    else if(sel!=null&&selTargets.includes(i))lbl+=', legal move';
+    const path=el('path',{d:sectorPath(f,r),fill,stroke:'#a9a79f','stroke-width':.6,'class':'sq',
+      tabindex:i===focusIdx?0:-1,role:'button','aria-label':lbl});
     path.addEventListener('click',()=>onSquare(i));
+    path.addEventListener('keydown',(e)=>onSquareKey(e,i));
+    sqEls[i]=path;
     svg.appendChild(path);
     if(lastMove&&(i===lastMove[0]||i===lastMove[1]))
       svg.appendChild(overlay(f,r,'var(--last)'));
@@ -442,6 +583,7 @@ function render(){
     if(sel===i)
       svg.appendChild(overlay(f,r,'rgba(242,193,78,.6)'));
   }
+  if(hadFocus&&sqEls[focusIdx]&&sqEls[focusIdx].focus) sqEls[focusIdx].focus();
 
   const dash={stroke:'var(--line)','stroke-width':4,'stroke-dasharray':'10 8'};
   const dA=(-90+ROT)*Math.PI/180, dB=(90+ROT)*Math.PI/180, RI=RIN-3, RO=RIN+NR*RW+3;
@@ -454,8 +596,8 @@ function render(){
     const a=(-90+f*22.5+11.25+ROT)*Math.PI/180;
     const rad=RIN+NR*RW+22;
     const t=el('text',{x:CX+rad*Math.cos(a),y:CY+rad*Math.sin(a),
-      'text-anchor':'middle','dominant-baseline':'central','font-size':13,
-      fill:'#eef1f3',opacity:.75,'class':'pc'});
+      'text-anchor':'middle','dominant-baseline':'central','font-size':14.5,
+      fill:'#eef1f3',opacity:.85,'class':'pc'});
     t.textContent=f+1;
     svg.appendChild(t);
   }
@@ -645,6 +787,7 @@ function showEndPopup(title,body){
   document.getElementById('endTitle').textContent=title;
   document.getElementById('endBody').innerHTML=body;
   document.getElementById('endOverlay').classList.remove('hidden');
+  focusFirst('endOverlay');
 }
 
 function commitMove(st,moverColor){
@@ -668,16 +811,27 @@ function playerMove(mv,promo){
   updatePanel();
   const res=commitMove(st,humanColor);
   animateMove(st,()=>{
-    if(res.state==='mate'){setStatus('<b>Checkmate \u2014 you win!</b>');gameOver=true;busy=false;render();showEndPopup('You win!','Checkmate. Well played.');return;}
-    if(res.state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;busy=false;render();showEndPopup('Draw','Stalemate \u2014 the opponent has no legal moves but is not in check.');return;}
-    if(res.draw){setStatus('Draw \u2014 '+res.draw+'.');gameOver=true;busy=false;render();showEndPopup('Draw',drawExplain(res.draw));return;}
+    if(res.state==='mate'){playSound('end');setStatus('<b>Checkmate \u2014 you win!</b>');gameOver=true;busy=false;clearSave();render();showEndPopup('You win!','Checkmate. Well played.');return;}
+    if(res.state==='stale'){playSound('end');setStatus('Stalemate \u2014 draw.');gameOver=true;busy=false;clearSave();render();showEndPopup('Draw','Stalemate \u2014 the opponent has no legal moves but is not in check.');return;}
+    if(res.draw){playSound('end');setStatus('Draw \u2014 '+res.draw+'.');gameOver=true;busy=false;clearSave();render();showEndPopup('Draw',drawExplain(res.draw));return;}
+    playSound(res.state==='check'?'check':(st.cap?'capture':'move'));
     setStatus(res.state==='check'?'Check! Computer thinking\u2026':'Computer thinking\u2026');
+    saveGame();
     setTimeout(aiTurn,80);
   });
 }
 
 function aiTurn(){
-  const m=pickAiMove(board,aiColor,level.depth,level.rand);
+  if(gameOver)return;
+  if(aiWorker){
+    aiWorker.postMessage({board,aiColor,depth:level.depth,rand:level.rand});
+  }else{
+    setTimeout(()=>applyAiMove(pickAiMove(board,aiColor,level.depth,level.rand)),30);
+  }
+}
+
+function applyAiMove(m){
+  if(gameOver)return;
   if(!m){busy=false;return;}
   lastMove=[m[0],m[1]];
   const st=makeMove(board,m);
@@ -687,10 +841,12 @@ function aiTurn(){
   const res=commitMove(st,aiColor);
   animateMove(st,()=>{
     busy=false;
-    if(res.state==='mate'){setStatus('<b>Checkmate \u2014 the computer wins.</b>');gameOver=true;showEndPopup('You lose','Checkmate. Better luck next time.');return;}
-    if(res.state==='stale'){setStatus('Stalemate \u2014 draw.');gameOver=true;showEndPopup('Draw','Stalemate \u2014 you have no legal moves but are not in check.');return;}
-    if(res.draw){setStatus('Draw \u2014 '+res.draw+'.');gameOver=true;showEndPopup('Draw',drawExplain(res.draw));return;}
+    if(res.state==='mate'){playSound('end');setStatus('<b>Checkmate \u2014 the computer wins.</b>');gameOver=true;clearSave();showEndPopup('You lose','Checkmate. Better luck next time.');return;}
+    if(res.state==='stale'){playSound('end');setStatus('Stalemate \u2014 draw.');gameOver=true;clearSave();showEndPopup('Draw','Stalemate \u2014 you have no legal moves but are not in check.');return;}
+    if(res.draw){playSound('end');setStatus('Draw \u2014 '+res.draw+'.');gameOver=true;clearSave();showEndPopup('Draw',drawExplain(res.draw));return;}
+    playSound(res.state==='check'?'check':(st.cap?'capture':'move'));
     setStatus(res.state==='check'?'<b>Check!</b> Your move.':'Your move');
+    saveGame();
   });
 }
 
@@ -710,6 +866,7 @@ function onSquare(i){
       pendingPromo=mv;
       buildPromoBtns();
       document.getElementById('promoOverlay').classList.remove('hidden');
+      focusFirst('promoOverlay');
       return;
     }
     playerMove(mv);
@@ -722,6 +879,25 @@ function onSquare(i){
     sel=null;selTargets=[];
   }
   render();
+}
+
+function onSquareKey(e,i){
+  const f=i%NF, r=(i/NF)|0;
+  let nf=f, nr=r;
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();onSquare(i);return;}
+  else if(e.key==='ArrowRight')nf=wrapF(f+1);
+  else if(e.key==='ArrowLeft')nf=wrapF(f-1);
+  else if(e.key==='ArrowUp')nr=Math.min(NR-1,r+1);
+  else if(e.key==='ArrowDown')nr=Math.max(0,r-1);
+  else return;
+  e.preventDefault();
+  setFocusSq(idx(nf,nr));
+}
+function setFocusSq(i){
+  if(focusIdx!=null&&sqEls[focusIdx])sqEls[focusIdx].setAttribute('tabindex',-1);
+  focusIdx=i;
+  const q=sqEls[i];
+  if(q){q.setAttribute('tabindex',0);if(q.focus)q.focus();}
 }
 
 function buildPromoBtns(){
@@ -757,9 +933,11 @@ function startGame(lvl){
   renderMoves();
   document.getElementById('startOverlay').classList.add('hidden');
   document.getElementById('endOverlay').classList.add('hidden');
+  document.getElementById('resumeOverlay').classList.add('hidden');
   const sideName=humanColor==='w'?'White':'Black';
   setStatus('Playing '+sideName+' vs <b>'+level.name+'</b> ('+level.elo+')');
   updatePanel();
+  saveGame();
   render();
   if(humanColor==='b'){
     busy=true;
@@ -781,7 +959,58 @@ function undo(){
   turn=humanColor; sel=null; selTargets=[]; gameOver=false;
   setStatus('Your move');
   updatePanel();
+  saveGame();
   render();
+}
+
+/* ===== PERSISTENCE ===== */
+const SAVE_KEY='circularChess_save';
+function saveGame(){
+  try{
+    const s={
+      board:board.map(p=>p?{t:p.t,c:p.c,m:p.m,d:p.d}:null),
+      turn,humanColor,aiColor,ROT,allowUndo,gameOver,
+      levelIdx:LEVELS.indexOf(level),
+      capByH,capByA,lastMove,halfmove,posKeys,moveLog,
+      history
+    };
+    localStorage.setItem(SAVE_KEY,JSON.stringify(s));
+  }catch(e){}
+}
+function clearSave(){
+  try{localStorage.removeItem(SAVE_KEY);}catch(e){}
+}
+function loadSave(){
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);
+    if(!raw)return null;
+    return JSON.parse(raw);
+  }catch(e){return null;}
+}
+function resumeGame(s){
+  level=LEVELS[s.levelIdx]||LEVELS[0];
+  humanColor=s.humanColor; aiColor=s.aiColor; ROT=s.ROT;
+  allowUndo=s.allowUndo;
+  document.getElementById('undoBtn').style.display=allowUndo?'':'none';
+  board=s.board.map(p=>p?{t:p.t,c:p.c,m:p.m,d:p.d}:null);
+  turn=s.turn; sel=null; selTargets=[]; lastMove=s.lastMove;
+  history=s.history||[];
+  gameOver=s.gameOver||false; busy=false; pendingPromo=null;
+  capByH=s.capByH||[]; capByA=s.capByA||[];
+  halfmove=s.halfmove||0; moveLog=s.moveLog||[]; posKeys=s.posKeys||[posKey('w')];
+  renderMoves();
+  document.getElementById('startOverlay').classList.add('hidden');
+  document.getElementById('endOverlay').classList.add('hidden');
+  document.getElementById('resumeOverlay').classList.add('hidden');
+  const sideName=humanColor==='w'?'White':'Black';
+  setStatus('Playing '+sideName+' vs <b>'+level.name+'</b> ('+level.elo+')');
+  updatePanel();
+  render();
+  if(!gameOver&&turn===aiColor){
+    busy=true;
+    setStatus('Computer thinking\u2026');
+    setTimeout(aiTurn,250);
+  }
 }
 
 const lvlList=document.getElementById('lvlList');
@@ -806,16 +1035,190 @@ document.getElementById('endNewBtn').addEventListener('click',()=>{
   showStart();
 });
 
-document.getElementById('newBtn').addEventListener('click',()=>{if(!busy)showStart();});
+document.getElementById('newBtn').addEventListener('click',()=>{if(!busy){clearSave();showStart();}});
 document.getElementById('undoBtn').addEventListener('click',undo);
+document.getElementById('muteBtn').addEventListener('click',()=>{
+  muted=!muted;
+  try{localStorage.setItem('circularChess_muted',muted?'1':'0');}catch(e){}
+  updateMuteBtn();
+  if(!muted)playSound('move');
+});
+function openHelp(){
+  document.getElementById('helpOverlay').classList.remove('hidden');
+  const m=document.getElementById('helpModal');
+  if(m){
+    if(m.focus)m.focus({preventScroll:true});
+    if(m.scrollTop!==undefined)m.scrollTop=0;
+    if(m.scrollTo)m.scrollTo(0,0);
+  }
+}
+document.getElementById('helpBtn').addEventListener('click',openHelp);
+document.getElementById('startHelpBtn').addEventListener('click',openHelp);
+document.getElementById('helpClose').addEventListener('click',()=>{
+  closeHelp();
+});
+function closeHelp(){
+  document.getElementById('helpOverlay').classList.add('hidden');
+  if(ovVisible('startOverlay'))focusFirst('startOverlay');
+}
 document.getElementById('moveToggle').addEventListener('click',()=>{
   document.getElementById('movePanel').classList.toggle('collapsed');
 });
+document.getElementById('resumeYes').addEventListener('click',()=>{
+  const s=loadSave();
+  if(s) resumeGame(s); else showStart();
+});
+document.getElementById('resumeNo').addEventListener('click',()=>{
+  clearSave();
+  document.getElementById('resumeOverlay').classList.add('hidden');
+  showStart();
+});
+
+/* ===== MODAL ACCESSIBILITY ===== */
+function ovVisible(id){
+  const o=document.getElementById(id);
+  return !!(o&&o.classList&&o.classList.contains&&!o.classList.contains('hidden'));
+}
+function focusFirst(id){
+  const o=document.getElementById(id);
+  if(!o||!o.querySelector)return;
+  const b=o.querySelector('button:not([disabled]),input');
+  if(b&&b.focus)b.focus();
+}
+function cancelPromo(){
+  pendingPromo=null;
+  document.getElementById('promoOverlay').classList.add('hidden');
+  sel=null;selTargets=[];
+  render();
+}
+if(document.addEventListener)document.addEventListener('keydown',(e)=>{
+  if(e.key==='Escape'){
+    if(ovVisible('promoOverlay')){cancelPromo();e.preventDefault();}
+    else if(ovVisible('helpOverlay')){closeHelp();e.preventDefault();}
+    else if(ovVisible('endOverlay')){document.getElementById('endOverlay').classList.add('hidden');e.preventDefault();}
+    else if(ovVisible('resumeOverlay')){document.getElementById('resumeOverlay').classList.add('hidden');showStart();e.preventDefault();}
+    return;
+  }
+  if(e.key!=='Tab')return;
+  const openId=['helpOverlay','promoOverlay','endOverlay','resumeOverlay','startOverlay'].find(ovVisible);
+  if(!openId)return;
+  const o=document.getElementById(openId);
+  if(!o.querySelectorAll)return;
+  const f=Array.from(o.querySelectorAll('button:not([disabled]),input'));
+  if(!f.length)return;
+  const first=f[0],last=f[f.length-1];
+  if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}
+  else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault();}
+});
+document.getElementById('helpOverlay').addEventListener('click',(e)=>{
+  if(e.target===document.getElementById('helpOverlay'))closeHelp();
+});
+document.getElementById('endOverlay').addEventListener('click',(e)=>{
+  const o=document.getElementById('endOverlay');
+  if(e.target===o)o.classList.add('hidden');
+});
+
+/* ===== HELP DIAGRAM ===== */
+function buildHelpDiagram(){
+  const host=document.getElementById('helpDiagram');
+  if(!host||!host.appendChild)return;
+  const NSVG='http://www.w3.org/2000/svg';
+  const s=document.createElementNS(NSVG,'svg');
+  s.setAttribute('viewBox','-30 -30 300 300');
+  const cx=120,cy=120,rin=36,rw=18,rout=rin+4*rw;
+  function dpt(deg,rad){const t=deg*Math.PI/180;return (cx+rad*Math.cos(t))+' '+(cy+rad*Math.sin(t));}
+  for(let r=0;r<4;r++)for(let f=0;f<16;f++){
+    const a0=-90+f*22.5,a1=a0+22.5,R0=rin+r*rw,R1=R0+rw;
+    const p=document.createElementNS(NSVG,'path');
+    p.setAttribute('d','M '+dpt(a0,R1)+' A '+R1+' '+R1+' 0 0 1 '+dpt(a1,R1)+
+      ' L '+dpt(a1,R0)+' A '+R0+' '+R0+' 0 0 0 '+dpt(a0,R0)+' Z');
+    p.setAttribute('fill',(f+r)%2===0?'#f4f2ea':'#c9c7bf');
+    s.appendChild(p);
+  }
+  for(const mer of [-90,90]){
+    const a=mer*Math.PI/180;
+    const l=document.createElementNS(NSVG,'line');
+    l.setAttribute('x1',cx+(rin-3)*Math.cos(a));l.setAttribute('y1',cy+(rin-3)*Math.sin(a));
+    l.setAttribute('x2',cx+(rout+3)*Math.cos(a));l.setAttribute('y2',cy+(rout+3)*Math.sin(a));
+    l.setAttribute('stroke','#6b6b66');l.setAttribute('stroke-width',2.5);
+    l.setAttribute('stroke-dasharray','5 4');
+    s.appendChild(l);
+  }
+  for(const [rad,w] of [[rout,3],[rin,2.5]]){
+    const c=document.createElementNS(NSVG,'circle');
+    c.setAttribute('cx',cx);c.setAttribute('cy',cy);c.setAttribute('r',rad);
+    c.setAttribute('fill','none');c.setAttribute('stroke','#6b6b66');
+    c.setAttribute('stroke-width',w);
+    s.appendChild(c);
+  }
+  for(let r=0;r<4;r++){
+    const t=document.createElementNS(NSVG,'text');
+    const a=(90-13)*Math.PI/180, rad=rin+r*rw+rw/2;
+    t.setAttribute('x',cx+rad*Math.cos(a));t.setAttribute('y',cy+rad*Math.sin(a));
+    t.setAttribute('text-anchor','middle');t.setAttribute('dominant-baseline','central');
+    t.setAttribute('font-size',10);t.setAttribute('fill','#1e2d38');
+    t.textContent=String.fromCharCode(97+r);
+    s.appendChild(t);
+  }
+  for(let f=0;f<16;f++){
+    const a=(-90+f*22.5+11.25)*Math.PI/180, rad=rout+9;
+    const t=document.createElementNS(NSVG,'text');
+    t.setAttribute('x',cx+rad*Math.cos(a));t.setAttribute('y',cy+rad*Math.sin(a));
+    t.setAttribute('text-anchor','middle');t.setAttribute('dominant-baseline','central');
+    t.setAttribute('font-size',8);t.setAttribute('fill','#1e2d38');
+    t.setAttribute('opacity',.65);
+    t.textContent=f+1;
+    s.appendChild(t);
+  }
+  // two arrows from the bottom (player's side) sweeping outward in both directions
+  const arrowR=rout+20;
+  function arrow(a0,a1){
+    const g=document.createElementNS(NSVG,'path');
+    const sweep=a1>a0?1:0;
+    g.setAttribute('d','M '+dpt(a0,arrowR)+' A '+arrowR+' '+arrowR+' 0 0 '+sweep+' '+dpt(a1,arrowR));
+    g.setAttribute('fill','none');g.setAttribute('stroke','#1e2d38');
+    g.setAttribute('stroke-width',2);
+    s.appendChild(g);
+    const ta=a1*Math.PI/180;
+    const tx=cx+arrowR*Math.cos(ta), ty=cy+arrowR*Math.sin(ta);
+    // tangent direction of travel at the tip
+    const dir=(a1>a0?1:-1);
+    const tanA=ta+dir*Math.PI/2;
+    const bx=Math.cos(tanA), by=Math.sin(tanA);
+    const px=-by, py=bx;
+    const tip=document.createElementNS(NSVG,'polygon');
+    tip.setAttribute('points',
+      (tx+bx*7)+','+(ty+by*7)+' '+
+      (tx-bx*3+px*4.5)+','+(ty-by*3+py*4.5)+' '+
+      (tx-bx*3-px*4.5)+','+(ty-by*3-py*4.5));
+    tip.setAttribute('fill','#1e2d38');
+    s.appendChild(tip);
+  }
+  arrow(72,20);    // bottom-right, sweeping up the right side
+  arrow(108,160);  // bottom-left, sweeping up the left side
+  host.appendChild(s);
+}
+
 render();
+updateMuteBtn();
+initWorker();
+buildHelpDiagram();
 document.getElementById('capByH').textContent='\u2013';
 document.getElementById('capByA').textContent='\u2013';
 document.getElementById('diffVal').textContent='even';
-showStart();
+(function init(){
+  const s=loadSave();
+  if(s&&!s.gameOver){
+    const lvl=LEVELS[s.levelIdx]||LEVELS[0];
+    const side=s.humanColor==='w'?'White':'Black';
+    document.getElementById('resumeInfo').textContent=
+      'You have an unfinished game as '+side+' vs '+lvl.name+' ('+lvl.elo+').';
+    document.getElementById('resumeOverlay').classList.remove('hidden');
+    focusFirst('resumeOverlay');
+  }else{
+    showStart();
+  }
+})();
 </script>
 </body>
 </html>
