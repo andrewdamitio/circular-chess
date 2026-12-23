@@ -599,7 +599,13 @@ function search(b,depth,alpha,beta,c){
     if(sc>alpha)alpha=sc;
     if(alpha>=beta)break;
   }
-  return best===-Infinity?0:best;
+  if(best===-Infinity) return 0;
+  // Every move let the opponent capture our king, i.e. we have no legal move.
+  // That is checkmate only if we are in check now; otherwise it is stalemate,
+  // which is a draw (score 0), not a loss. Without this the engine treated
+  // stalemating its opponent as a win and threw away won endgames.
+  if(best<-150000&&!inCheck(b,c)) return 0;
+  return best;
 }
 
 function pickAiMove(b,aiCol,depth,rand){
