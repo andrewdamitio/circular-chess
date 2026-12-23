@@ -410,6 +410,11 @@
     <b>threefold repetition</b> (the same position occurs three times),
     the <b>fifty-move rule</b> (50 moves by each side without a capture or pawn move),
     or <b>insufficient material</b> (neither side can possibly checkmate).</p>
+    <h3>Opponent ratings</h3>
+    <p>The ratings shown for each level are rough estimates on a standard-chess scale.
+    Circular chess has no rated player pool, so they come from matches between the
+    computer levels &mdash; each level beat the one below it at least 90% of the time &mdash;
+    and should be read as a guide to relative difficulty rather than an exact rating.</p>
     <h3>Controls</h3>
     <p>Click a piece and then a highlighted square, or drag the piece. With the keyboard,
     arrow keys move around the board (left/right around the ring, up/down between rings) and
@@ -637,10 +642,14 @@ const REDUCED=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)
 const NS='http://www.w3.org/2000/svg';
 
 const LEVELS=[
+  /* Ratings are estimates. Measured by engine-vs-engine matches (Dec 2026, after the
+     stalemate fix): Casual beat Novice 98.8% (40 games), Club beat Casual 90% (20),
+     Master beat Club 94% (8). Self-play gaps were scaled down ~40% (self-play
+     exaggerates strength differences) and anchored at Novice ~600. */
   {name:'Novice',  elo:'~600 ELO',  depth:1, rand:150, blurb:'Sees one move ahead, blunders often'},
   {name:'Casual',  elo:'~1000 ELO', depth:2, rand:45,  blurb:'Solid basics, misses tactics'},
-  {name:'Club',    elo:'~1400 ELO', depth:3, rand:10,  blurb:'Sharp tactics, punishes mistakes'},
-  {name:'Master',  elo:'~1800 ELO', depth:4, rand:3,   blurb:'Deep search \u2014 thinks a few seconds'}
+  {name:'Club',    elo:'~1300 ELO', depth:3, rand:10,  blurb:'Sharp tactics, punishes mistakes'},
+  {name:'Master',  elo:'~1600 ELO', depth:4, rand:3,   blurb:'Deep search \u2014 thinks a few seconds'}
 ];
 const THEMES=[
   {id:'walnut',name:'Walnut',a:'#d9c19b',b:'#a47b57'},
